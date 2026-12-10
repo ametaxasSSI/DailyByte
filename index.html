@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daily Byte</title>
+<meta name="claude:search" content="Daily Byte is a five-letter word-guessing game with an IT and tech word list. Players get six tries to find the hidden word, with colored tiles showing which letters are right, in the wrong spot, or not in the word. It has a daily puzzle, an unlimited practice mode, an on-screen keyboard and personal stats. It is similar to Wordle-style word puzzles.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: friendly office break, crisp and tidy
+   IDEA: an engineering datasheet / status board for a network
+   PICTURE: the 6x5 board itself, large and centered, keyboard beneath
+   COLOUR and TYPE: cobalt strip, white, black; hit=cobalt, near=amber, miss=slate. Space Grotesk + Inter
+   LAYOUT: thin title strip, mode switch, board, keyboard, stats panel */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#10131c,#e9ecf5);--soft:light-dark(#eef2ff,#151a2c);--line:light-dark(#c9d0e3,#2c3450);--hit:#1240e0;--near:#ffb400;--miss:light-dark(#6b7280,#3b4256);--key:light-dark(#dfe5f5,#232a42);--strip:#1240e0}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--near);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.strip{background:var(--strip);color:#fff;padding:12px max(4vw,14px);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.strip h1{margin:0;font:700 26px/1.05 "Space Grotesk",sans-serif}
+.strip small{opacity:.85;font-size:14px}
+.modes{display:flex;gap:6px}
+.modes button{border:1px solid rgba(255,255,255,.6);background:transparent;color:#fff;border-radius:8px;padding:8px 14px;min-height:44px;font-weight:600;font-size:14px}
+.modes button[aria-pressed=true]{background:#fff;color:var(--strip)}
+</style>
+<header class="strip">
+  <div><h1>Daily Byte</h1><small id="sub">Guess the tech word in six tries</small></div>
+  <div class="modes" role="group" aria-label="Game mode">
+    <button id="mDaily" aria-pressed="true">Daily</button>
+    <button id="mFree" aria-pressed="false">Unlimited</button>
+    <button id="mHelp" aria-label="How to play">?</button>
+  </div>
+</header>
+
+<style>
+main{max-width:520px;margin:0 auto;padding:18px 12px 28px;display:flex;flex-direction:column;align-items:center;gap:16px}
+.board{display:grid;grid-template-rows:repeat(6,1fr);gap:6px;width:min(330px,86vw)}
+.row{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.row.shake{animation:shake .4s}
+@keyframes shake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+.tile{aspect-ratio:1;border:2px solid var(--line);border-radius:6px;display:grid;place-items:center;font:700 clamp(24px,7vw,32px)/1 "Space Grotesk",sans-serif;text-transform:uppercase;background:var(--bg);transition:transform .15s}
+.tile.filled{border-color:var(--ink);transform:scale(1.04)}
+.tile.hit{background:var(--hit);border-color:var(--hit);color:#fff}
+.tile.near{background:var(--near);border-color:var(--near);color:#1b1300}
+.tile.miss{background:var(--miss);border-color:var(--miss);color:#fff}
+.toast{min-height:24px;font-weight:600;text-align:center}
+</style>
+<main>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="board" id="board" aria-label="Game board"></div>
+
+<style>
+.kb{width:100%;display:flex;flex-direction:column;gap:6px;user-select:none}
+.kr{display:flex;gap:5px;justify-content:center}
+.k{flex:1;max-width:44px;min-height:54px;border:0;border-radius:6px;background:var(--key);font-weight:600;font-size:15px;padding:0}
+.k.wide{max-width:68px;flex:1.5;font-size:13px}
+.k.hit{background:var(--hit);color:#fff}.k.near{background:var(--near);color:#1b1300}.k.miss{background:var(--miss);color:#fff}
+</style>
+  <div class="kb" id="kb" aria-label="Keyboard"></div>
+
+<style>
+.panel{width:100%;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:16px}
+.panel h2{margin:0 0 10px;font:700 20px/1.1 "Space Grotesk",sans-serif}
+.nums{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center;margin-bottom:12px}
+.nums b{display:block;font:700 26px/1.1 "Space Grotesk",sans-serif}
+.nums span{font-size:13px}
+.dist{display:grid;gap:4px}
+.dr{display:grid;grid-template-columns:16px 1fr;gap:8px;align-items:center;font-size:13px}
+.bar{background:var(--miss);color:#fff;text-align:right;padding:1px 6px;border-radius:3px;min-width:22px;font-weight:600}
+.bar.now{background:var(--hit)}
+.acts{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.acts button{flex:1;min-height:44px;border:0;border-radius:8px;background:var(--hit);color:#fff;font-weight:600}
+.acts button.alt{background:var(--key);color:var(--ink)}
+.help{font-size:15px}.help p{margin:6px 0}
+.sw{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:4px}
+[hidden]{display:none!important}
+</style>
+  <section class="panel help" id="help" hidden>
+    <h2>How to play</h2>
+    <p>Guess the five-letter tech word in six tries. Type or tap letters, then press Enter.</p>
+    <p><span class="sw" style="background:var(--hit)"></span>Blue: right letter, right spot.</p>
+    <p><span class="sw" style="background:var(--near)"></span>Amber: in the word, wrong spot.</p>
+    <p><span class="sw" style="background:var(--miss)"></span>Grey: not in the word.</p>
+    <p><b>Daily</b> gives everyone the same word each day. <b>Unlimited</b> lets you keep playing.</p>
+    <div class="acts"><button id="hClose" class="alt">Got it</button></div>
+  </section>
+  <section class="panel" id="stats">
+    <h2 id="sTitle">Your stats</h2>
+    <div class="nums" id="nums"></div>
+    <div class="dist" id="dist"></div>
+    <div class="acts" id="acts"></div>
+  </section>
+</main>
+
+<script>
+{
+const WORDS="ADMIN AGENT ALERT ALIAS ARRAY AUDIT BATCH BLADE BLOCK BUILD BYTES CABLE CACHE CHAIN CHART CHECK CHIPS CLICK CLONE CLOUD CODEC CODES CRASH CYBER DEBUG DELAY DRIVE EMAIL ERROR EVENT FETCH FIBER FIELD FILES FLASH FRAME GRANT GRAPH GUEST INDEX INPUT LAYER LEASE LINKS LINUX LOCAL LOGIC LOGIN LOOPS MACRO MERGE MODEL MODEM MOUSE NODES OCTET PAGES PARSE PASTE PATCH PIXEL PORTS POWER PRINT PROBE PROXY QUERY QUEUE RELAY RESET ROUTE SCOPE SHELL SPOOF STACK STORE SUITE TABLE TIMER TOKEN TRACE USERS VALUE VIRUS".split(" ").filter(w=>/^[A-Z]{5}$/.test(w));
+const KEY="dailybyte-v1";
+const $=id=>document.getElementById(id);
+const load=()=>{try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return {}}};
+const save=d=>{try{localStorage.setItem(KEY,JSON.stringify(d))}catch(e){}};
+const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const dayNum=()=>{const d=new Date();return Math.floor((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(2026,0,1))/864e5)};
+const pick=n=>{let t=(n*2654435761)>>>0;t^=t>>>15;t=Math.imul(t,2246822519)>>>0;t^=t>>>13;return WORDS[t%WORDS.length]};
+
+let store=load();
+store.stats=store.stats||{daily:{played:0,wins:0,streak:0,best:0,dist:[0,0,0,0,0,0],last:""},free:{played:0,wins:0,streak:0,best:0,dist:[0,0,0,0,0,0],last:""}};
+let mode="daily",answer="",guesses=[],cur="",over=false,busy=false;
+
+function score(g,a){
+  const r=Array(5).fill("miss"),pool={};
+  for(let i=0;i<5;i++){if(g[i]===a[i])r[i]="hit";else pool[a[i]]=(pool[a[i]]||0)+1}
+  for(let i=0;i<5;i++){if(r[i]!=="hit"&&pool[g[i]]){r[i]="near";pool[g[i]]--}}
+  return r;
+}
+
+function start(m,fresh){
+  mode=m;$("mDaily").setAttribute("aria-pressed",m==="daily");$("mFree").setAttribute("aria-pressed",m==="free");
+  cur="";busy=false;
+  if(m==="daily"){
+    answer=pick(dayNum());
+    const s=store.day&&store.day.date===today()?store.day:null;
+    guesses=s?s.guesses.slice():[];
+    $("sub").textContent="Puzzle for "+new Date().toLocaleDateString(undefined,{month:"long",day:"numeric"});
+  }else{
+    const s=!fresh&&store.free&&!store.free.done?store.free:null;
+    answer=s?s.answer:WORDS[Math.floor(Math.random()*WORDS.length)];
+    guesses=s?s.guesses.slice():[];
+    $("sub").textContent="Unlimited practice";
+  }
+  over=guesses.includes(answer)||guesses.length>=6;
+  toast(over?(guesses.includes(answer)?"Solved! Come back tomorrow for a new word.":"The word was "+answer+"."):"");
+  render();renderStats();
+}
+
+function persist(){
+  if(mode==="daily")store.day={date:today(),guesses};
+  else store.free={answer,guesses,done:over};
+  save(store);
+}
+
+function render(){
+  let h="";
+  for(let r=0;r<6;r++){
+    const g=guesses[r],live=r===guesses.length&&!over,word=g||(live?cur:"");
+    const sc=g?score(g,answer):null;
+    h+='<div class="row" id="r'+r+'">';
+    for(let c=0;c<5;c++){const ch=word[c]||"";h+='<div class="tile'+(sc?" "+sc[c]:ch?" filled":"")+'">'+ch+'</div>'}
+    h+="</div>";
+  }
+  $("board").innerHTML=h;
+  const best={};
+  guesses.forEach(g=>score(g,answer).forEach((s,i)=>{const k=g[i],rank={hit:3,near:2,miss:1};if(!best[k]||rank[s]>rank[best[k]])best[k]=s}));
+  const rows=["QWERTYUIOP","ASDFGHJKL","+ZXCVBNM-"];
+  $("kb").innerHTML=rows.map(r=>'<div class="kr">'+[...r].map(k=>k==="+"?'<button class="k wide" data-k="ENTER">Enter</button>':k==="-"?'<button class="k wide" data-k="BACK" aria-label="Backspace">⌫</button>':'<button class="k '+(best[k]||"")+'" data-k="'+k+'">'+k+'</button>').join("")+"</div>").join("");
+}
+
+function renderStats(){
+  const s=store.stats[mode];
+  $("sTitle").textContent=(mode==="daily"?"Daily":"Unlimited")+" stats";
+  const pct=s.played?Math.round(s.wins/s.played*100):0;
+  $("nums").innerHTML=[[s.played,"Played"],[pct+"%","Win rate"],[s.streak,"Streak"],[s.best,"Best streak"]].map(n=>"<div><b>"+n[0]+"</b><span>"+n[1]+"</span></div>").join("");
+  const mx=Math.max(1,...s.dist),won=over&&guesses.includes(answer)?guesses.length-1:-1;
+  $("dist").innerHTML=s.dist.map((v,i)=>'<div class="dr"><span>'+(i+1)+'</span><div class="bar'+(i===won?" now":"")+'" style="width:'+Math.max(8,v/mx*100)+'%">'+v+"</div></div>").join("");
+  let a="";
+  if(over)a+='<button id="share">Copy result</button>';
+  if(mode==="free")a+='<button id="again" class="'+(over?"":"alt")+'">'+(over?"Play again":"New word")+"</button>";
+  $("acts").innerHTML=a;
+}
+
+function toast(t){$("toast").textContent=t}
+
+function finish(won){
+  over=true;const s=store.stats[mode];
+  s.played++;
+  if(won){s.wins++;s.streak++;s.best=Math.max(s.best,s.streak);s.dist[guesses.length-1]++}else s.streak=0;
+  toast(won?["Genius!","Brilliant!","Great job!","Nice work!","Solid!","Phew, just made it!"][guesses.length-1]:"Out of tries. The word was "+answer+".");
+  persist();renderStats();
+}
+
+function press(k){
+  if(over||busy)return;
+  if(k==="BACK"){cur=cur.slice(0,-1);render();return}
+  if(k==="ENTER"){
+    if(cur.length<5){shake("Not enough letters");return}
+    guesses.push(cur);cur="";
+    const won=guesses[guesses.length-1]===answer;
+    render();
+    if(won||guesses.length>=6)finish(won);else{toast("");persist()}
+    return;
+  }
+  if(/^[A-Z]$/.test(k)&&cur.length<5){cur+=k;render()}
+}
+
+function shake(msg){
+  toast(msg);const r=$("r"+guesses.length);
+  if(r){r.classList.add("shake");busy=true;setTimeout(()=>{r.classList.remove("shake");busy=false},400)}
+}
+
+$("kb").addEventListener("click",e=>{const b=e.target.closest("[data-k]");if(b){press(b.dataset.k);b.blur()}});
+document.addEventListener("keydown",e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.key==="Enter"){e.preventDefault();press("ENTER")}
+  else if(e.key==="Backspace")press("BACK");
+  else if(/^[a-zA-Z]$/.test(e.key))press(e.key.toUpperCase());
+});
+$("acts").addEventListener("click",e=>{
+  if(e.target.id==="again")start("free",true);
+  if(e.target.id==="share"){
+    const won=guesses.includes(answer);
+    const grid=guesses.map(g=>score(g,answer).map(s=>s==="hit"?"🟦":s==="near"?"🟨":"⬜").join("")).join("\n");
+    const txt="Daily Byte "+(mode==="daily"?today():"(unlimited)")+" "+(won?guesses.length:"X")+"/6\n"+grid;
+    navigator.clipboard.writeText(txt).then(()=>toast("Result copied")).catch(()=>toast("Couldn't copy here"));
+  }
+});
+$("mDaily").onclick=()=>start("daily");
+$("mFree").onclick=()=>start("free");
+$("mHelp").onclick=()=>{$("help").hidden=!$("help").hidden};
+$("hClose").onclick=()=>{$("help").hidden=true};
+
+start("daily");
+}
+</script>
+</body>
